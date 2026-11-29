@@ -21,6 +21,29 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Auto-follow: bring in the original repo's latest code before every build,
+      # so new sources and fixes from upstream reach our data without a manual sync.
+      - name: Follow upstream
+        env:
+          UPSTREAM: jyotiprakash101/nuvio-livetv
+        run: |
+          git config user.name "nuvio-livetv bot"
+          git config user.email "actions@users.noreply.github.com"
+          git fetch --quiet "https://github.com/$UPSTREAM.git" main
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "Already up to date with $UPSTREAM"
+          elif git merge --no-edit -m "Follow $UPSTREAM" FETCH_HEAD; then
+            echo "Merged the latest $UPSTREAM code"
+            # Save the merge on our branch too. GitHub refuses this when upstream changed a
+            # workflow file; the build below still uses the merged code either way.
+            git push --quiet origin "HEAD:$GITHUB_REF_NAME" \
+              || echo "::warning::Couldn't save the upstream merge to $GITHUB_REF_NAME (upstream probably changed a workflow file). Sync the fork by hand on GitHub."
+          else
+            git merge --abort
+            echo "::warning::Upstream changes clash with ours, so this build uses our own code. Merge $UPSTREAM by hand."
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
